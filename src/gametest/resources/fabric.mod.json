@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "id": "trim_preview_included-gametest",
+  "version": "1.0.0",
+  "name": "Trim Preview Included GameTests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": [
+      "com.trimpreviewincluded.gametest.TrimPreviewClientGameTest"
+    ]
+  },
+  "depends": {
+    "trim_preview_included": "*",
+    "fabric-client-gametest-api-v1": "*"
+  }
+}

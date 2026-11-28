@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "com.trimpreviewincluded.mixin",
+  "compatibilityLevel": "JAVA_25",
+  "client": [
+    "SmithingScreenMixin",
+    "AbstractContainerScreenMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

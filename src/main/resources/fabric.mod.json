@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "id": "trim_preview_included",
+  "version": "${version}",
+  "name": "Trim Preview Included",
+  "description": "Interactive 3D armor trim preview and full trim browser inside the Smithing Table.",
+  "authors": [
+    "Trim Preview Included"
+  ],
+  "contact": {
+    "homepage": "https://github.com/DustGalaxy/TrimPreviewIncluded",
+    "sources": "https://github.com/DustGalaxy/TrimPreviewIncluded",
+    "issues": "https://github.com/DustGalaxy/TrimPreviewIncluded/issues"
+  },
+  "license": "MIT",
+  "icon": "assets/trim_preview_included/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "com.trimpreviewincluded.TrimPreviewClientMod"
+    ]
+  },
+  "mixins": [
+    "trim_preview_included.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.18.0",
+    "minecraft": "~26.3",
+    "java": ">=25",
+    "fabric-api": "*"
+  }
+}
