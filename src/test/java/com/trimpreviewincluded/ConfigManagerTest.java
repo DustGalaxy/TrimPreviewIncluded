@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.trimpreviewincluded.config.ConfigManager;
 import com.trimpreviewincluded.config.ModConfig;
+import com.trimpreviewincluded.config.UiTheme;
 import com.trimpreviewincluded.core.ArmorLoadoutState.ArmorSlot;
 import com.trimpreviewincluded.core.ArmorSetMaterial;
 import com.trimpreviewincluded.core.PreviewMode;
@@ -27,6 +28,7 @@ class ConfigManagerTest {
 		writer.config().armorSetMaterial = ArmorSetMaterial.COPPER;
 		writer.config().showWornArmor = false;
 		writer.config().panelCollapsed = true;
+		writer.config().uiTheme = UiTheme.CLASSIC_MC;
 		writer.config().favoritePatterns.add("minecraft:silence");
 		writer.config().favoriteArmorPresets.add(new SavedArmorPreset(
 			"preset-1",
@@ -47,6 +49,7 @@ class ConfigManagerTest {
 		assertEquals(ArmorSetMaterial.COPPER, loaded.armorSetMaterial);
 		assertEquals(false, loaded.showWornArmor);
 		assertTrue(loaded.panelCollapsed);
+		assertEquals(UiTheme.CLASSIC_MC, loaded.uiTheme);
 		assertTrue(loaded.favoritePatterns.contains("minecraft:silence"));
 		assertEquals(1, loaded.favoriteArmorPresets.size());
 		assertEquals("Helmet: Eye", loaded.favoriteArmorPresets.get(0).name);
@@ -63,5 +66,19 @@ class ConfigManagerTest {
 		assertEquals(PreviewModelType.ARMOR_STAND, manager.config().modelType);
 		assertEquals(PreviewMode.SLOT_ITEM, manager.config().previewMode);
 		assertEquals(ArmorSetMaterial.NETHERITE, manager.config().armorSetMaterial);
+		assertEquals(UiTheme.DARK_SLATE, manager.config().uiTheme);
+	}
+
+	@Test
+	void roundTripsEveryUiTheme(@TempDir Path tempDir) {
+		Path cfgPath = tempDir.resolve("themes.json");
+		ConfigManager manager = new ConfigManager(cfgPath);
+		for (UiTheme theme : UiTheme.values()) {
+			manager.config().uiTheme = theme;
+			manager.save();
+			ConfigManager reloaded = new ConfigManager(cfgPath);
+			reloaded.load();
+			assertEquals(theme, reloaded.config().uiTheme);
+		}
 	}
 }

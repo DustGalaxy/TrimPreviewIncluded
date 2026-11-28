@@ -50,5 +50,13 @@
   "trim_preview_included.saved.empty": "Нет сохранённой брони",
   "trim_preview_included.saved.save": "Сохранить выбранную часть или сет в избранное",
   "trim_preview_included.saved.delete": "Удалить из избранного",
-  "trim_preview_included.saved.tooltip": "Клик — применить сохранённую броню"
+  "trim_preview_included.saved.tooltip": "Клик — применить сохранённую броню",
+  "trim_preview_included.theme.tooltip": "Тема интерфейса (ЛКМ: меню, ПКМ: далее): %s",
+  "trim_preview_included.theme.dark_slate": "Тёмный сланец",
+  "trim_preview_included.theme.obsidian": "Обсидиан",
+  "trim_preview_included.theme.light_paper": "Светлая бумага",
+  "trim_preview_included.theme.vanilla_mc": "Ванильный MC",
+  "trim_preview_included.theme.classic_mc": "Классический MC",
+  "trim_preview_included.theme.forest_emerald": "Изумрудный лес",
+  "trim_preview_included.theme.amethyst_dusk": "Аметист"
 }

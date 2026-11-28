@@ -2,6 +2,8 @@ package com.trimpreviewincluded.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import com.trimpreviewincluded.TrimPreviewClientMod;
+import com.trimpreviewincluded.client.ui.slate.SlateIcon;
+import com.trimpreviewincluded.client.ui.slate.SlateTheme;
 import com.trimpreviewincluded.config.ModConfig;
 import com.trimpreviewincluded.core.ArmorLoadoutState;
 import com.trimpreviewincluded.core.ArmorLoadoutState.ArmorSlot;
@@ -195,15 +197,21 @@ public final class SmithingScreenController {
 		int px1 = xo + PREVIEW_RIGHT_OFFSET;
 		int py1 = yo + PREVIEW_BOTTOM_OFFSET;
 		if (this.draggingPreview || isHover(mouseX, mouseY, px0, py0, px1 - px0, py1 - py0)) {
-			graphics.outline(px0, py0, px1 - px0, py1 - py0, this.draggingPreview ? 0xAAFFD700 : 0x66FFFFFF);
+			graphics.outline(
+				px0,
+				py0,
+				px1 - px0,
+				py1 - py0,
+				this.draggingPreview ? SlateTheme.ACCENT_CYAN : SlateTheme.BORDER_HOVER
+			);
 		}
 
-		// Docked rounded vertical control strip between SmithingScreen and Trims panel
+		// Docked themed vertical control strip between SmithingScreen and Trims panel
 		int stripX = this.layout.toolbarX();
 		int stripY = this.layout.toolbarY();
 		int stripW = this.layout.toolbarWidth();
 		int stripH = this.layout.toolbarHeight();
-		GuiStyle.drawVanillaPanel(graphics, stripX, stripY, stripW, stripH);
+		GuiStyle.drawThemedPanel(graphics, stripX, stripY, stripW, stripH);
 
 		int btnX = stripX + TOOLBAR_PAD_X;
 		int btnY = stripY + TOOLBAR_PAD_Y;
@@ -212,39 +220,48 @@ public final class SmithingScreenController {
 		// 0. Panel collapse/expand toggle
 		boolean expanded = !cfg.panelCollapsed;
 		boolean toggleHover = isHover(mouseX, mouseY, btnX, btnY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE);
-		GuiStyle.drawVanillaButton(graphics, btnX, btnY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, true, false, toggleHover, GuiStyle.TINT_ACTIVE_GREEN);
-		GuiStyle.drawChevronIcon(graphics, btnX + 3, btnY + 3, expanded, toggleHover ? 0xFFFFFFA0 : 0xFFFFFFFF);
+		GuiStyle.drawThemedButton(graphics, btnX, btnY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, true, false, toggleHover, false);
+		SlateIcon toggleIcon = expanded ? SlateIcon.CHEVRON_LEFT : SlateIcon.CHEVRON_RIGHT;
+		toggleIcon.drawCentered(graphics, btnX, btnY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, toggleHover ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY);
 
 		// 1. Model toggle (Armor Stand / Player)
 		int modelY = btnY + TOOLBAR_BTN_STEP;
 		boolean modelHover = isHover(mouseX, mouseY, btnX, modelY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE);
 		boolean isPlayer = cfg.modelType == PreviewModelType.PLAYER;
-		GuiStyle.drawVanillaButton(graphics, btnX, modelY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, true, isPlayer, modelHover, GuiStyle.TINT_ACTIVE_BLUE);
+		GuiStyle.drawThemedButton(graphics, btnX, modelY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, true, isPlayer, modelHover, false);
 		if (isPlayer) {
 			GuiStyle.drawPlayerOrFallbackHead(graphics, this.minecraft, btnX + 3, modelY + 3);
 		} else {
-			GuiStyle.drawArmorStandIcon(graphics, btnX + 3, modelY + 3);
+			SlateIcon.ARMOR_STAND.drawCentered(graphics, btnX, modelY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, modelHover ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY);
 		}
 
 		// 2. Worn Armor toggle
 		int wornY = btnY + TOOLBAR_BTN_STEP * 2;
 		boolean wornActive = cfg.previewMode == PreviewMode.SLOT_ITEM && cfg.showWornArmor;
 		boolean wornHover = isHover(mouseX, mouseY, btnX, wornY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE);
-		GuiStyle.drawVanillaButton(graphics, btnX, wornY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, true, wornActive, wornHover, GuiStyle.TINT_ACTIVE_GREEN);
+		GuiStyle.drawThemedButton(graphics, btnX, wornY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, true, wornActive, wornHover, false);
 		GuiStyle.drawScaledItem(graphics, representativeWornArmorIcon(), btnX + 2.0f, wornY + 2.0f, 10.0f);
 
 		// 3. Preview Mode toggle (Slot Item / Full Armor Set)
 		int modeY = btnY + TOOLBAR_BTN_STEP * 3;
 		boolean isFullSet = cfg.previewMode == PreviewMode.FULL_SET;
 		boolean modeHover = isHover(mouseX, mouseY, btnX, modeY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE);
-		GuiStyle.drawVanillaButton(graphics, btnX, modeY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, true, isFullSet, modeHover, GuiStyle.TINT_ACTIVE_GOLD);
-		GuiStyle.drawPreviewModeIcon(graphics, btnX + 3, modeY + 3, isFullSet, modeHover ? 0xFFFFFFA0 : 0xFFFFFFFF);
+		GuiStyle.drawThemedButton(graphics, btnX, modeY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, true, isFullSet, modeHover, false);
+		SlateIcon modeIcon = isFullSet ? SlateIcon.FULL_SET : SlateIcon.SINGLE_SLOT;
+		modeIcon.drawCentered(
+			graphics,
+			btnX,
+			modeY,
+			TOOLBAR_BTN_SIZE,
+			TOOLBAR_BTN_SIZE,
+			(isFullSet || modeHover) ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY
+		);
 
 		// 4. Reset Camera
 		int resetY = btnY + TOOLBAR_BTN_STEP * 4;
 		boolean resetHover = isHover(mouseX, mouseY, btnX, resetY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE);
-		GuiStyle.drawVanillaButton(graphics, btnX, resetY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, true, false, resetHover, -1);
-		GuiStyle.drawResetArrowIcon(graphics, btnX + 3, resetY + 3, resetHover ? 0xFFFFFFA0 : 0xFFFFFFFF);
+		GuiStyle.drawThemedButton(graphics, btnX, resetY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, true, false, resetHover, false);
+		SlateIcon.RESET.drawCentered(graphics, btnX, resetY, TOOLBAR_BTN_SIZE, TOOLBAR_BTN_SIZE, resetHover ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY);
 
 		this.browserPanel.renderBackground(graphics, this.minecraft, font, mouseX, mouseY);
 	}

@@ -18,6 +18,7 @@ public final class ModConfig {
 	public ArmorSetMaterial armorSetMaterial = ArmorSetMaterial.NETHERITE;
 	public boolean showWornArmor = true;
 	public boolean panelCollapsed = false;
+	public UiTheme uiTheme = UiTheme.DARK_SLATE;
 	public Set<String> favoritePatterns = new LinkedHashSet<>();
 	public List<SavedArmorPreset> favoriteArmorPresets = new ArrayList<>();
 
@@ -30,6 +31,9 @@ public final class ModConfig {
 		}
 		if (this.armorSetMaterial == null) {
 			this.armorSetMaterial = ArmorSetMaterial.NETHERITE;
+		}
+		if (this.uiTheme == null) {
+			this.uiTheme = UiTheme.DARK_SLATE;
 		}
 		if (this.favoritePatterns == null) {
 			this.favoritePatterns = new LinkedHashSet<>();

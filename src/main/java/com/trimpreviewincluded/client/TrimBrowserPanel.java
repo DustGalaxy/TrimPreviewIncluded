@@ -1,6 +1,10 @@
 package com.trimpreviewincluded.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.trimpreviewincluded.TrimPreviewClientMod;
+import com.trimpreviewincluded.client.ui.slate.SlateIcon;
+import com.trimpreviewincluded.client.ui.slate.SlateTheme;
+import com.trimpreviewincluded.config.UiTheme;
 import com.trimpreviewincluded.core.ArmorLoadoutState;
 import com.trimpreviewincluded.core.ArmorLoadoutState.ArmorSlot;
 import com.trimpreviewincluded.core.ArmorLoadoutState.PieceConfig;
@@ -24,7 +28,6 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.PreeditEvent;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Item;
@@ -34,8 +37,8 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Side panel rendered next to {@code SmithingScreen} allowing browsing, searching,
- * filtering, favoriting, per-piece customization, comparing, and applying all registered armor trims
- * via an expandable pattern dropdown and material grid.
+ * filtering, favoriting, per-piece customization, comparing, theme switching, and applying
+ * all registered armor trims via an expandable pattern dropdown and material grid.
  */
 public final class TrimBrowserPanel {
 	private static final int ROW_HEIGHT = 16;
@@ -49,6 +52,7 @@ public final class TrimBrowserPanel {
 	private boolean onlyFavorites = false;
 	private boolean dropdownOpen = false;
 	private boolean savedDropdownOpen = false;
+	private boolean themeDropdownOpen = false;
 	private int patternScrollOffset = 0;
 	private int savedScrollOffset = 0;
 	private int materialScrollRow = 0;
@@ -66,16 +70,19 @@ public final class TrimBrowserPanel {
 	public EditBox createOrUpdateSearchBox(Font font, PanelLayoutCalculator.Layout newLayout) {
 		this.layout = newLayout;
 		if (!newLayout.panelVisible()) {
-			this.dropdownOpen = false;
-			this.savedDropdownOpen = false;
+			closeAllDropdowns();
 		}
-		int boxWidth = Math.max(40, newLayout.panelWidth() - 12 - (this.searchQuery.isEmpty() ? 0 : 15));
-		int boxX = newLayout.panelX() + 6;
-		int boxY = newLayout.panelY() + 20;
+		int boxX = newLayout.panelX() + 20;
+		int boxY = newLayout.panelY() + 23;
+		int boxWidth = searchInputWidth(newLayout.panelWidth());
 
-		EditBox box = new EditBox(font, boxX, boxY, boxWidth, 13, this.searchBox, Component.translatable("trim_preview_included.panel.search.placeholder"));
+		EditBox box = new EditBox(font, boxX, boxY, boxWidth, 10, this.searchBox, Component.translatable("trim_preview_included.panel.search.placeholder"));
+		box.setBordered(false);
 		box.setMaxLength(64);
 		box.setHint(Component.translatable("trim_preview_included.panel.search.placeholder").withStyle(EditBox.SEARCH_HINT_STYLE));
+		box.setTextColor(SlateTheme.TEXT_PRIMARY);
+		box.setTextColorUneditable(SlateTheme.TEXT_DISABLED);
+		box.setTextShadow(SlateTheme.TEXT_SHADOW);
 		box.setVisible(newLayout.panelVisible());
 		box.active = newLayout.panelVisible();
 		box.setResponder(text -> {
@@ -85,6 +92,7 @@ public final class TrimBrowserPanel {
 				if (!text.isEmpty() && this.layout.panelVisible()) {
 					this.dropdownOpen = true;
 					this.savedDropdownOpen = false;
+					this.themeDropdownOpen = false;
 				}
 				updateSearchBoxWidth();
 				refreshFilter();
@@ -98,12 +106,11 @@ public final class TrimBrowserPanel {
 	public void updateLayout(PanelLayoutCalculator.Layout newLayout) {
 		this.layout = newLayout;
 		if (!newLayout.panelVisible()) {
-			this.dropdownOpen = false;
-			this.savedDropdownOpen = false;
+			closeAllDropdowns();
 		}
 		if (this.searchBox != null) {
-			this.searchBox.setX(newLayout.panelX() + 6);
-			this.searchBox.setY(newLayout.panelY() + 20);
+			this.searchBox.setX(newLayout.panelX() + 20);
+			this.searchBox.setY(newLayout.panelY() + 23);
 			this.searchBox.setVisible(newLayout.panelVisible());
 			this.searchBox.active = newLayout.panelVisible();
 			updateSearchBoxWidth();
@@ -111,10 +118,13 @@ public final class TrimBrowserPanel {
 		refreshFilter();
 	}
 
+	private int searchInputWidth(int panelWidth) {
+		return Math.max(24, panelWidth - 28 - (this.searchQuery.isEmpty() ? 0 : 14));
+	}
+
 	private void updateSearchBoxWidth() {
 		if (this.searchBox != null && this.layout.panelVisible()) {
-			int w = Math.max(40, this.layout.panelWidth() - 12 - (this.searchQuery.isEmpty() ? 0 : 15));
-			this.searchBox.setWidth(w);
+			this.searchBox.setWidth(searchInputWidth(this.layout.panelWidth()));
 		}
 	}
 
@@ -144,6 +154,12 @@ public final class TrimBrowserPanel {
 		if (!this.layout.panelVisible()) {
 			return false;
 		}
+		if (this.themeDropdownOpen) {
+			ListBounds popup = themeDropdownPopupBounds();
+			if (isHover(mouseX, mouseY, popup.x, popup.y, popup.w, popup.h)) {
+				return true;
+			}
+		}
 		if (this.dropdownOpen) {
 			ListBounds popup = dropdownPopupBounds();
 			if (isHover(mouseX, mouseY, popup.x, popup.y, popup.w, popup.h)) {
@@ -169,38 +185,96 @@ public final class TrimBrowserPanel {
 		int w = this.layout.panelWidth();
 		int h = this.layout.panelHeight();
 
-		GuiStyle.drawVanillaPanel(graphics, x, y, w, h);
+		GuiStyle.drawThemedPanel(graphics, x, y, w, h);
 
-		// Header title
-		Component title = Component.translatable("trim_preview_included.panel.title");
-		graphics.text(font, title, x + 6, y + 7, 0xFF404040, false);
+		if (this.searchBox != null) {
+			this.searchBox.setTextColor(SlateTheme.TEXT_PRIMARY);
+			this.searchBox.setTextColorUneditable(SlateTheme.TEXT_DISABLED);
+			this.searchBox.setTextShadow(SlateTheme.TEXT_SHADOW);
+		}
 
-		// Header icon buttons: [★] [✓] [↺]
+		// Header icon buttons: [🎨] [★] [✓] [↺]
 		int btnY = y + 4;
 		int resetX = x + w - 20;
 		int invX = resetX - 15;
 		int favX = invX - 15;
+		int themeX = favX - 15;
 
-		boolean favHover = isHover(mouseX, mouseY, favX, btnY, 14, 14);
-		GuiStyle.drawVanillaButton(graphics, favX, btnY, 14, 14, true, this.onlyFavorites, favHover, GuiStyle.TINT_ACTIVE_GOLD);
-		GuiStyle.drawStarIcon(graphics, favX + 3, btnY + 3, this.onlyFavorites, this.onlyFavorites ? 0xFFFFD700 : 0xFFE6E6E6);
+		// Header title (ellipsized cleanly on narrow panels)
+		Component title = Component.translatable("trim_preview_included.panel.title");
+		int titleMaxW = Math.max(12, themeX - (x + 6) - 3);
+		SlateTheme.drawText(graphics, font, SlateTheme.ellipsize(font, title, titleMaxW), x + 6, y + 7, SlateTheme.TEXT_PRIMARY);
 
-		boolean invHover = isHover(mouseX, mouseY, invX, btnY, 14, 14);
-		GuiStyle.drawVanillaButton(graphics, invX, btnY, 14, 14, true, this.onlyInInventory, invHover, GuiStyle.TINT_ACTIVE_GREEN);
-		GuiStyle.drawCheckmarkIcon(graphics, invX + 3, btnY + 4, this.onlyInInventory ? 0xFF55FF55 : 0xFFE6E6E6);
+		boolean themeHover = !anyDropdownOpen() && isHover(mouseX, mouseY, themeX, btnY, 14, 14);
+		GuiStyle.drawThemedButton(graphics, themeX, btnY, 14, 14, true, this.themeDropdownOpen, themeHover, false);
+		SlateIcon.PALETTE_THEME.drawCentered(
+			graphics,
+			themeX,
+			btnY,
+			14,
+			14,
+			(this.themeDropdownOpen || themeHover) ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY
+		);
+		graphics.fill(themeX + 10, btnY + 10, themeX + 13, btnY + 13, SlateTheme.ACCENT_CYAN);
+
+		boolean favHover = !anyDropdownOpen() && isHover(mouseX, mouseY, favX, btnY, 14, 14);
+		GuiStyle.drawThemedButton(graphics, favX, btnY, 14, 14, true, this.onlyFavorites, favHover, false);
+		SlateIcon favIcon = this.onlyFavorites ? SlateIcon.STAR_FILLED : SlateIcon.STAR_OUTLINE;
+		favIcon.drawCentered(
+			graphics,
+			favX,
+			btnY,
+			14,
+			14,
+			this.onlyFavorites ? SlateTheme.WARNING : (favHover ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY)
+		);
+
+		boolean invHover = !anyDropdownOpen() && isHover(mouseX, mouseY, invX, btnY, 14, 14);
+		GuiStyle.drawThemedButton(graphics, invX, btnY, 14, 14, true, this.onlyInInventory, invHover, false);
+		SlateIcon.CHECK.drawCentered(
+			graphics,
+			invX,
+			btnY,
+			14,
+			14,
+			this.onlyInInventory ? SlateTheme.SUCCESS : (invHover ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY)
+		);
 
 		boolean hasPreviewOverride = this.controller.hasPreviewOverride();
-		boolean resetHover = hasPreviewOverride && isHover(mouseX, mouseY, resetX, btnY, 14, 14);
-		GuiStyle.drawVanillaButton(graphics, resetX, btnY, 14, 14, hasPreviewOverride, false, resetHover, -1);
-		GuiStyle.drawResetArrowIcon(graphics, resetX + 3, btnY + 3, hasPreviewOverride ? (resetHover ? 0xFFFFFFA0 : 0xFFFFFFFF) : 0xFF888888);
+		boolean resetHover = !anyDropdownOpen() && hasPreviewOverride && isHover(mouseX, mouseY, resetX, btnY, 14, 14);
+		GuiStyle.drawThemedButton(graphics, resetX, btnY, 14, 14, hasPreviewOverride, false, resetHover, false);
+		SlateIcon.RESET.drawCentered(
+			graphics,
+			resetX,
+			btnY,
+			14,
+			14,
+			hasPreviewOverride ? (resetHover ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY) : SlateTheme.TEXT_DISABLED
+		);
 
-		// Search clear button [×]
+		// Themed search box frame + magnifying glass + clear button
+		int searchX = x + 6;
+		int searchY = y + 20;
+		int searchW = w - 12;
+		int searchH = 14;
+		boolean searchFocused = this.searchBox != null && this.searchBox.isFocused();
+		boolean searchHover = !anyDropdownOpen() && isHover(mouseX, mouseY, searchX, searchY, searchW, searchH);
+		int searchBorder = searchFocused ? SlateTheme.ACCENT_CYAN : (searchHover ? SlateTheme.BORDER_HOVER : SlateTheme.BORDER_SUBTLE);
+		SlateTheme.drawCard(graphics, searchX, searchY, searchW, searchH, SlateTheme.INPUT_BG, searchBorder);
+		SlateIcon.SEARCH.draw(graphics, searchX + 2, searchY + 2, searchFocused ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_MUTED);
+
 		if (!this.searchQuery.isEmpty()) {
 			int clearX = x + w - 19;
 			int clearY = y + 20;
-			boolean clearHover = isHover(mouseX, mouseY, clearX, clearY, 13, 13);
-			GuiStyle.drawVanillaButton(graphics, clearX, clearY, 13, 13, true, false, clearHover, -1);
-			GuiStyle.drawCrossIcon(graphics, clearX + 3, clearY + 3, clearHover ? 0xFFFFAAAA : 0xFFFFFFFF);
+			boolean clearHover = !anyDropdownOpen() && isHover(mouseX, mouseY, clearX, clearY, 13, 13);
+			SlateIcon.CLOSE.drawCentered(
+				graphics,
+				clearX,
+				clearY,
+				13,
+				14,
+				clearHover ? SlateTheme.DANGER : SlateTheme.TEXT_MUTED
+			);
 		}
 
 		renderArmorPieceBar(graphics, font, mouseX, mouseY);
@@ -217,6 +291,10 @@ public final class TrimBrowserPanel {
 		if (!this.layout.panelVisible()) {
 			return;
 		}
+		if (this.themeDropdownOpen) {
+			renderThemeDropdownOverlay(graphics, font, mouseX, mouseY);
+			return;
+		}
 		if (this.savedDropdownOpen) {
 			renderSavedDropdownOverlay(graphics, font, mouseX, mouseY);
 			return;
@@ -226,13 +304,12 @@ public final class TrimBrowserPanel {
 		}
 
 		ListBounds bounds = dropdownPopupBounds();
-		graphics.fill(bounds.x, bounds.y, bounds.x + bounds.w, bounds.y + bounds.h, 0xFF1F1F1F);
-		graphics.outline(bounds.x, bounds.y, bounds.w, bounds.h, 0xFF000000);
-		graphics.outline(bounds.x + 1, bounds.y + 1, bounds.w - 2, bounds.h - 2, 0xFF6B6B6B);
+		graphics.fill(bounds.x + 2, bounds.y + 2, bounds.x + bounds.w + 2, bounds.y + bounds.h + 2, SlateTheme.DROPDOWN_SHADOW);
+		SlateTheme.drawCard(graphics, bounds.x, bounds.y, bounds.w, bounds.h, SlateTheme.PANEL_BG, SlateTheme.ACCENT_CYAN);
 
 		if (this.filteredPatterns.isEmpty()) {
 			Component emptyText = Component.translatable("trim_preview_included.panel.empty");
-			graphics.centeredText(font, emptyText, bounds.x + bounds.w / 2, bounds.y + bounds.h / 2 - 4, 0xFF999999);
+			SlateTheme.drawCenteredText(graphics, font, emptyText, bounds.x + bounds.w / 2, bounds.y + bounds.h / 2 - 4, SlateTheme.TEXT_MUTED);
 			return;
 		}
 
@@ -259,57 +336,100 @@ public final class TrimBrowserPanel {
 			boolean inInventory = entry.templateItemId() != null && availableTemplates.contains(entry.templateItemId());
 			boolean isFav = favorites.contains(entry.id());
 
+			int rowBg;
 			if (selected) {
-				graphics.fill(rowX, rowY, rowX + rowWidth, rowY + ROW_HEIGHT, 0x80B8860B);
-				graphics.outline(rowX, rowY, rowWidth, ROW_HEIGHT, 0xFFFFD700);
+				rowBg = SlateTheme.SURFACE_ACTIVE;
 			} else if (hovered) {
-				graphics.fill(rowX, rowY, rowX + rowWidth, rowY + ROW_HEIGHT, 0x33FFFFFF);
+				rowBg = SlateTheme.SURFACE_HOVER;
 			} else if (inInventory) {
-				graphics.fill(rowX, rowY, rowX + rowWidth, rowY + ROW_HEIGHT, 0x1A33AA33);
+				rowBg = (SlateTheme.SUCCESS & 0x00FFFFFF) | 0x1E000000;
+			} else {
+				rowBg = SlateTheme.SURFACE_BG;
+			}
+			graphics.fill(rowX, rowY, rowX + rowWidth, rowY + ROW_HEIGHT - 1, rowBg);
+			if (selected) {
+				graphics.fill(rowX, rowY + 2, rowX + 2, rowY + ROW_HEIGHT - 3, SlateTheme.ACCENT_CYAN);
+			} else if (hovered) {
+				graphics.outline(rowX, rowY, rowWidth, ROW_HEIGHT - 1, SlateTheme.BORDER_HOVER);
 			}
 
 			ItemStack icon = this.controller.catalog().createTemplateIconStack(entry);
-			GuiStyle.drawScaledItem(graphics, icon, rowX + 2.0f, rowY + 1.0f, 14.0f);
+			GuiStyle.drawScaledItem(graphics, icon, rowX + 3.0f, rowY + 1.0f, 14.0f);
 
-			int textX = rowX + 18;
-			int rightReserve = inInventory ? 21 : 13;
-			int maxTextW = Math.max(12, rowWidth - 18 - rightReserve);
-			String label = trimToWidth(font, entry.displayName(), maxTextW);
-			int textColor = selected ? 0xFFFFF0A0 : (inInventory ? 0xFFFFFFFF : 0xFFCCCCCC);
-			graphics.text(font, label, textX, rowY + 4, textColor, true);
+			int textX = rowX + 19;
+			int rightReserve = inInventory ? 24 : 13;
+			int maxTextW = Math.max(12, rowWidth - 19 - rightReserve);
+			String label = SlateTheme.ellipsize(font, entry.displayName(), maxTextW);
+			int textColor = selected ? SlateTheme.ACCENT_CYAN : (inInventory ? SlateTheme.TEXT_PRIMARY : SlateTheme.TEXT_SECONDARY);
+			SlateTheme.drawText(graphics, font, label, textX, rowY + 4, textColor);
 
 			if (inInventory) {
-				GuiStyle.drawCheckmarkIcon(graphics, rowX + rowWidth - 20, rowY + 5, 0xFF55FF55);
+				SlateIcon.CHECK.draw(graphics, rowX + rowWidth - 23, rowY + 3, SlateTheme.SUCCESS);
 			}
 
-			int starX = rowX + rowWidth - 10;
-			int starColor = isFav ? 0xFFFFD700 : 0xFF6E6E6E;
-			GuiStyle.drawStarIcon(graphics, starX, rowY + 4, isFav, starColor);
+			int starX = rowX + rowWidth - 12;
+			int starColor = isFav ? SlateTheme.WARNING : SlateTheme.TEXT_MUTED;
+			(isFav ? SlateIcon.STAR_FILLED : SlateIcon.STAR_OUTLINE).draw(graphics, starX, rowY + 3, starColor);
 		}
 		graphics.disableScissor();
 
 		if (needsScrollbar) {
-			int barX = bounds.x + bounds.w - 7;
+			int barX = bounds.x + bounds.w - 6;
 			int barY = bounds.y + 2;
 			int barH = bounds.h - 4;
-			graphics.blitSprite(RenderPipelines.GUI_TEXTURED, GuiStyle.SCROLLER_BG_SPRITE, barX, barY, 5, barH);
-			int thumbH = Math.max(10, barH * rows / this.filteredPatterns.size());
 			int maxScroll = Math.max(1, this.filteredPatterns.size() - rows);
-			int thumbY = barY + (barH - thumbH) * this.patternScrollOffset / maxScroll;
-			graphics.blitSprite(RenderPipelines.GUI_TEXTURED, GuiStyle.SCROLLER_SPRITE, barX, thumbY, 5, thumbH);
+			SlateTheme.drawScrollbar(graphics, barX, barY, barH, this.patternScrollOffset, maxScroll, (double) rows / this.filteredPatterns.size());
+		}
+	}
+
+	private void renderThemeDropdownOverlay(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
+		ListBounds bounds = themeDropdownPopupBounds();
+		graphics.fill(bounds.x + 2, bounds.y + 2, bounds.x + bounds.w + 2, bounds.y + bounds.h + 2, SlateTheme.DROPDOWN_SHADOW);
+		SlateTheme.drawCard(graphics, bounds.x, bounds.y, bounds.w, bounds.h, SlateTheme.PANEL_BG, SlateTheme.ACCENT_CYAN);
+
+		UiTheme[] themes = UiTheme.values();
+		UiTheme current = SlateTheme.currentTheme();
+		int rowWidth = bounds.w - 4;
+
+		for (int i = 0; i < themes.length; i++) {
+			UiTheme theme = themes[i];
+			int rowX = bounds.x + 2;
+			int rowY = bounds.y + 2 + i * ROW_HEIGHT;
+			boolean isSelected = theme == current;
+			boolean hovered = isHover(mouseX, mouseY, rowX, rowY, rowWidth, ROW_HEIGHT);
+
+			int rowBg = isSelected
+				? SlateTheme.SURFACE_ACTIVE
+				: (hovered ? SlateTheme.SURFACE_HOVER : SlateTheme.SURFACE_BG);
+			graphics.fill(rowX, rowY, rowX + rowWidth, rowY + ROW_HEIGHT - 1, rowBg);
+			if (isSelected) {
+				graphics.fill(rowX, rowY + 2, rowX + 2, rowY + ROW_HEIGHT - 3, SlateTheme.ACCENT_CYAN);
+			} else if (hovered) {
+				graphics.outline(rowX, rowY, rowWidth, ROW_HEIGHT - 1, SlateTheme.BORDER_HOVER);
+			}
+
+			SlateTheme.drawThemeSwatch(graphics, rowX + 5, rowY + 3, 10, theme);
+			String label = SlateTheme.ellipsize(font, Component.translatable(theme.translationKey()), Math.max(12, rowWidth - 22));
+			SlateTheme.drawText(graphics, font, label, rowX + 19, rowY + 4, isSelected ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY);
 		}
 	}
 
 	private boolean anyDropdownOpen() {
-		return this.dropdownOpen || this.savedDropdownOpen;
+		return this.dropdownOpen || this.savedDropdownOpen || this.themeDropdownOpen;
+	}
+
+	private void closeAllDropdowns() {
+		this.dropdownOpen = false;
+		this.savedDropdownOpen = false;
+		this.themeDropdownOpen = false;
 	}
 
 	private void renderSavedArmorBar(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
 		SavedBarBounds bar = savedBarBounds();
 		List<SavedArmorPreset> presets = this.controller.favoriteArmorPresets();
 
-		boolean selHover = !this.dropdownOpen && isHover(mouseX, mouseY, bar.selX, bar.y, bar.selW, bar.h);
-		GuiStyle.drawVanillaButton(
+		boolean selHover = !anyDropdownOpen() && isHover(mouseX, mouseY, bar.selX, bar.y, bar.selW, bar.h);
+		GuiStyle.drawThemedButton(
 			graphics,
 			bar.selX,
 			bar.y,
@@ -318,31 +438,40 @@ public final class TrimBrowserPanel {
 			true,
 			this.savedDropdownOpen || !presets.isEmpty(),
 			selHover,
-			GuiStyle.TINT_ACTIVE_GOLD
+			false
 		);
 
-		GuiStyle.drawStarIcon(graphics, bar.selX + 4, bar.y + 5, !presets.isEmpty(), !presets.isEmpty() ? 0xFFFFD700 : 0xFFBBBBBB);
+		(!presets.isEmpty() ? SlateIcon.STAR_FILLED : SlateIcon.STAR_OUTLINE).draw(
+			graphics,
+			bar.selX + 4,
+			bar.y + 4,
+			!presets.isEmpty() ? SlateTheme.WARNING : SlateTheme.TEXT_MUTED
+		);
 
 		String rawText = Component.translatable("trim_preview_included.saved.placeholder", presets.size()).getString();
-		String text = trimToWidth(font, rawText, Math.max(12, bar.selW - 28));
-		graphics.text(font, text, bar.selX + 14, bar.y + 5, selHover ? 0xFFFFFFA0 : 0xFFFFFFFF, true);
-		GuiStyle.drawVerticalChevronIcon(graphics, bar.selX + bar.selW - 13, bar.y + 5, this.savedDropdownOpen, selHover ? 0xFFFFFFA0 : 0xFFFFFFFF);
+		String text = SlateTheme.ellipsize(font, rawText, Math.max(12, bar.selW - 30));
+		SlateTheme.drawText(graphics, font, text, bar.selX + 16, bar.y + 5, selHover ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY);
+		(this.savedDropdownOpen ? SlateIcon.CHEVRON_UP : SlateIcon.CHEVRON_DOWN).draw(
+			graphics,
+			bar.selX + bar.selW - 13,
+			bar.y + 4,
+			(this.savedDropdownOpen || selHover) ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_SECONDARY
+		);
 
 		boolean saveHover = !anyDropdownOpen() && isHover(mouseX, mouseY, bar.saveX, bar.y, bar.saveW, bar.h);
-		GuiStyle.drawVanillaButton(graphics, bar.saveX, bar.y, bar.saveW, bar.h, true, false, saveHover, GuiStyle.TINT_ACTIVE_GOLD);
-		GuiStyle.drawPlusIcon(graphics, bar.saveX + 5, bar.y + 5, saveHover ? 0xFFFFFF88 : 0xFFFFD700);
+		GuiStyle.drawThemedButton(graphics, bar.saveX, bar.y, bar.saveW, bar.h, true, false, saveHover, false);
+		SlateIcon.PLUS.drawCentered(graphics, bar.saveX, bar.y, bar.saveW, bar.h, saveHover ? SlateTheme.ACCENT_CYAN : SlateTheme.WARNING);
 	}
 
 	private void renderSavedDropdownOverlay(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
 		ListBounds bounds = savedDropdownPopupBounds();
-		graphics.fill(bounds.x, bounds.y, bounds.x + bounds.w, bounds.y + bounds.h, 0xFF1F1F1F);
-		graphics.outline(bounds.x, bounds.y, bounds.w, bounds.h, 0xFF000000);
-		graphics.outline(bounds.x + 1, bounds.y + 1, bounds.w - 2, bounds.h - 2, 0xFF6B6B6B);
+		graphics.fill(bounds.x + 2, bounds.y + 2, bounds.x + bounds.w + 2, bounds.y + bounds.h + 2, SlateTheme.DROPDOWN_SHADOW);
+		SlateTheme.drawCard(graphics, bounds.x, bounds.y, bounds.w, bounds.h, SlateTheme.PANEL_BG, SlateTheme.ACCENT_CYAN);
 
 		List<SavedArmorPreset> presets = this.controller.favoriteArmorPresets();
 		if (presets.isEmpty()) {
 			Component empty = Component.translatable("trim_preview_included.saved.empty");
-			graphics.centeredText(font, empty, bounds.x + bounds.w / 2, bounds.y + bounds.h / 2 - 4, 0xFF999999);
+			SlateTheme.drawCenteredText(graphics, font, empty, bounds.x + bounds.w / 2, bounds.y + bounds.h / 2 - 4, SlateTheme.TEXT_MUTED);
 			return;
 		}
 
@@ -361,30 +490,29 @@ public final class TrimBrowserPanel {
 			int rowY = bounds.y + 2 + i * ROW_HEIGHT;
 			boolean hovered = isHover(mouseX, mouseY, rowX, rowY, rowWidth, ROW_HEIGHT);
 
+			int rowBg = hovered ? SlateTheme.SURFACE_HOVER : SlateTheme.SURFACE_BG;
+			graphics.fill(rowX, rowY, rowX + rowWidth, rowY + ROW_HEIGHT - 1, rowBg);
 			if (hovered) {
-				graphics.fill(rowX, rowY, rowX + rowWidth, rowY + ROW_HEIGHT, 0x33FFFFFF);
+				graphics.outline(rowX, rowY, rowWidth, ROW_HEIGHT - 1, SlateTheme.BORDER_HOVER);
 			}
 
 			int iconAreaEnd = renderSavedPresetIcons(graphics, preset, rowX + 2, rowY);
-			int maxTextW = Math.max(12, rowX + rowWidth - 14 - iconAreaEnd);
-			String label = trimToWidth(font, preset.name, maxTextW);
-			graphics.text(font, label, iconAreaEnd + 2, rowY + 4, hovered ? 0xFFFFFFA0 : 0xFFFFFFFF, true);
+			int maxTextW = Math.max(12, rowX + rowWidth - 15 - iconAreaEnd);
+			String label = SlateTheme.ellipsize(font, preset.name, maxTextW);
+			SlateTheme.drawText(graphics, font, label, iconAreaEnd + 2, rowY + 4, hovered ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY);
 
-			int delX = rowX + rowWidth - 11;
-			boolean delHover = isHover(mouseX, mouseY, delX - 1, rowY + 2, 11, 12);
-			GuiStyle.drawCrossIcon(graphics, delX + 1, rowY + 4, delHover ? 0xFFFF5555 : 0xFF888888);
+			int delX = rowX + rowWidth - 12;
+			boolean delHover = isHover(mouseX, mouseY, delX - 1, rowY + 2, 12, 12);
+			SlateIcon.TRASH.draw(graphics, delX, rowY + 3, delHover ? SlateTheme.DANGER : SlateTheme.TEXT_MUTED);
 		}
 		graphics.disableScissor();
 
 		if (needsScrollbar) {
-			int barX = bounds.x + bounds.w - 7;
+			int barX = bounds.x + bounds.w - 6;
 			int barY = bounds.y + 2;
 			int barH = bounds.h - 4;
-			graphics.blitSprite(RenderPipelines.GUI_TEXTURED, GuiStyle.SCROLLER_BG_SPRITE, barX, barY, 5, barH);
-			int thumbH = Math.max(10, barH * rows / presets.size());
 			int maxScroll = Math.max(1, presets.size() - rows);
-			int thumbY = barY + (barH - thumbH) * this.savedScrollOffset / maxScroll;
-			graphics.blitSprite(RenderPipelines.GUI_TEXTURED, GuiStyle.SCROLLER_SPRITE, barX, thumbY, 5, thumbH);
+			SlateTheme.drawScrollbar(graphics, barX, barY, barH, this.savedScrollOffset, maxScroll, (double) rows / presets.size());
 		}
 	}
 
@@ -426,10 +554,17 @@ public final class TrimBrowserPanel {
 		ArmorLoadoutState loadout = this.controller.loadout();
 
 		boolean allSelected = loadout.isAllSelected();
-		boolean allHover = !this.dropdownOpen && isHover(mouseX, mouseY, bar.allX, bar.y, bar.allW, 16);
-		GuiStyle.drawVanillaButton(graphics, bar.allX, bar.y, bar.allW, 16, true, allSelected, allHover, GuiStyle.TINT_ACTIVE_GOLD);
-		String allText = trimToWidth(font, Component.translatable("trim_preview_included.piece.all").getString(), bar.allW - 4);
-		graphics.centeredText(font, allText, bar.allX + bar.allW / 2, bar.y + 4, allSelected ? 0xFFFFFF88 : 0xFFFFFFFF);
+		boolean allHover = !anyDropdownOpen() && isHover(mouseX, mouseY, bar.allX, bar.y, bar.allW, 16);
+		GuiStyle.drawThemedButton(graphics, bar.allX, bar.y, bar.allW, 16, true, allSelected, allHover, false);
+		String allText = SlateTheme.ellipsize(font, Component.translatable("trim_preview_included.piece.all"), bar.allW - 4);
+		SlateTheme.drawCenteredText(
+			graphics,
+			font,
+			allText,
+			bar.allX + bar.allW / 2,
+			bar.y + 4,
+			allSelected ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY
+		);
 
 		ArmorSlot[] slots = ArmorSlot.values();
 		for (int i = 0; i < slots.length; i++) {
@@ -437,9 +572,9 @@ public final class TrimBrowserPanel {
 			int sx = bar.slotStartX + i * bar.slotStep;
 			PieceConfig pieceCfg = loadout.piece(slot);
 			boolean selected = loadout.activeSlot() == slot;
-			boolean hovered = !this.dropdownOpen && isHover(mouseX, mouseY, sx, bar.y, 16, 16);
+			boolean hovered = !anyDropdownOpen() && isHover(mouseX, mouseY, sx, bar.y, 16, 16);
 
-			GuiStyle.drawVanillaSlot(graphics, sx, bar.y, 16, selected, allSelected, !pieceCfg.isVisible(), hovered);
+			GuiStyle.drawThemedSlot(graphics, sx, bar.y, 16, selected, allSelected, !pieceCfg.isVisible(), hovered);
 
 			ItemStack icon = this.controller.resolveSlotIcon(slot);
 			if (!icon.isEmpty()) {
@@ -447,38 +582,45 @@ public final class TrimBrowserPanel {
 			} else {
 				ItemStack placeholder = RegistryTrimCatalog.createArmorPiece(slot.placeholderItemId(), null);
 				GuiStyle.drawScaledItem(graphics, placeholder, sx + 2.0f, bar.y + 2.0f, 12.0f);
-				graphics.fill(sx + 1, bar.y + 1, sx + 15, bar.y + 15, pieceCfg.isVisible() ? 0x88222222 : 0xAA3A1414);
+				graphics.fill(sx + 1, bar.y + 1, sx + 15, bar.y + 15, pieceCfg.isVisible() ? 0x88141821 : 0xAA3A1414);
 			}
 
 			if (!pieceCfg.isVisible()) {
-				GuiStyle.drawCrossIcon(graphics, sx + 4, bar.y + 4, 0xFFFF5555);
+				SlateIcon.CLOSE.drawCentered(graphics, sx, bar.y, 16, 16, SlateTheme.DANGER);
 			} else if (pieceCfg.hasTrimOverride()) {
-				graphics.fill(sx + 12, bar.y + 1, sx + 15, bar.y + 4, 0xFFFFD700);
+				graphics.fill(sx + 12, bar.y + 1, sx + 15, bar.y + 4, SlateTheme.ACCENT_CYAN);
 			}
 		}
 
 		if (bar.matW > 0) {
-			boolean matHover = !this.dropdownOpen && isHover(mouseX, mouseY, bar.matX, bar.y, bar.matW, 16);
+			boolean matHover = !anyDropdownOpen() && isHover(mouseX, mouseY, bar.matX, bar.y, bar.matW, 16);
 			boolean hasCustomMat = loadout.activeSlot() != null && loadout.piece(loadout.activeSlot()).customMaterial() != null;
-			GuiStyle.drawVanillaButton(graphics, bar.matX, bar.y, bar.matW, 16, true, hasCustomMat, matHover, GuiStyle.TINT_ACTIVE_GOLD);
+			GuiStyle.drawThemedButton(graphics, bar.matX, bar.y, bar.matW, 16, true, hasCustomMat, matHover, false);
 			ItemStack matIcon = RegistryTrimCatalog.representativeArmorIcon(this.controller.effectiveTargetMaterial());
 			GuiStyle.drawScaledItem(graphics, matIcon, bar.matX + 3.0f, bar.y + 3.0f, 10.0f);
 		}
 
 		if (bar.clrW > 0) {
 			boolean canClear = this.controller.hasPreviewOverride();
-			boolean clrHover = !this.dropdownOpen && canClear && isHover(mouseX, mouseY, bar.clrX, bar.y, bar.clrW, 16);
-			GuiStyle.drawVanillaButton(graphics, bar.clrX, bar.y, bar.clrW, 16, canClear, false, clrHover, -1);
-			GuiStyle.drawCrossIcon(graphics, bar.clrX + 4, bar.y + 4, canClear ? (clrHover ? 0xFFFF8888 : 0xFFFFCCCC) : 0xFF888888);
+			boolean clrHover = !anyDropdownOpen() && canClear && isHover(mouseX, mouseY, bar.clrX, bar.y, bar.clrW, 16);
+			GuiStyle.drawThemedButton(graphics, bar.clrX, bar.y, bar.clrW, 16, canClear, false, clrHover, false);
+			SlateIcon.CLOSE.drawCentered(
+				graphics,
+				bar.clrX,
+				bar.y,
+				bar.clrW,
+				16,
+				canClear ? (clrHover ? SlateTheme.DANGER : SlateTheme.TEXT_PRIMARY) : SlateTheme.TEXT_DISABLED
+			);
 		}
 	}
 
 	private void renderDropdownSelector(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
 		ListBounds box = dropdownSelectorBounds();
 		TrimPatternEntry selected = findPatternById(this.controller.selectedPatternId());
-		boolean hovered = isHover(mouseX, mouseY, box.x, box.y, box.w, box.h);
+		boolean hovered = !anyDropdownOpen() && isHover(mouseX, mouseY, box.x, box.y, box.w, box.h);
 
-		GuiStyle.drawVanillaButton(
+		GuiStyle.drawThemedButton(
 			graphics,
 			box.x,
 			box.y,
@@ -487,15 +629,15 @@ public final class TrimBrowserPanel {
 			true,
 			this.dropdownOpen || selected != null,
 			hovered,
-			GuiStyle.TINT_ACTIVE_GOLD
+			false
 		);
 
 		ItemStack icon = selected != null
 			? this.controller.catalog().createTemplateIconStack(selected)
 			: new ItemStack(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE);
-		GuiStyle.drawScaledItem(graphics, icon, box.x + 3.0f, box.y + 3.0f, 12.0f);
+		GuiStyle.drawScaledItem(graphics, icon, box.x + 4.0f, box.y + 3.0f, 12.0f);
 		if (selected == null) {
-			graphics.fill(box.x + 3, box.y + 3, box.x + 15, box.y + 15, 0x66303030);
+			graphics.fill(box.x + 4, box.y + 3, box.x + 16, box.y + 15, 0x66141821);
 		}
 
 		boolean inInv = selected != null
@@ -503,31 +645,46 @@ public final class TrimBrowserPanel {
 			&& this.controller.availableTemplateItemIds().contains(selected.templateItemId());
 		boolean isFav = selected != null && this.controller.favoritePatternIds().contains(selected.id());
 
-		int rightReserve = 14 + (inInv ? 10 : 0) + (isFav ? 10 : 0);
-		int textX = box.x + 18;
-		int maxTextW = Math.max(12, box.w - 18 - rightReserve);
+		int rightReserve = 16 + (inInv ? 11 : 0) + (isFav ? 11 : 0);
+		int textX = box.x + 19;
+		int maxTextW = Math.max(12, box.w - 19 - rightReserve);
 
 		String rawLabel = selected != null
 			? selected.displayName()
 			: Component.translatable("trim_preview_included.panel.pattern.placeholder").getString();
-		String label = trimToWidth(font, rawLabel, maxTextW);
-		int textColor = selected != null ? (hovered ? 0xFFFFFFA0 : 0xFFFFFFFF) : 0xFFCCCCCC;
-		graphics.text(font, label, textX, box.y + 5, textColor, true);
+		String label = SlateTheme.ellipsize(font, rawLabel, maxTextW);
+		int textColor = selected != null
+			? (hovered ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY)
+			: SlateTheme.TEXT_MUTED;
+		SlateTheme.drawText(graphics, font, label, textX, box.y + 5, textColor);
 
 		int badgeX = box.x + box.w - 13;
-		GuiStyle.drawVerticalChevronIcon(graphics, badgeX, box.y + 5, this.dropdownOpen, hovered ? 0xFFFFFFA0 : 0xFFFFFFFF);
+		(this.dropdownOpen ? SlateIcon.CHEVRON_UP : SlateIcon.CHEVRON_DOWN).draw(
+			graphics,
+			badgeX,
+			box.y + 4,
+			(this.dropdownOpen || hovered) ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_SECONDARY
+		);
 		if (isFav) {
-			badgeX -= 10;
-			GuiStyle.drawStarIcon(graphics, badgeX, box.y + 5, true, 0xFFFFD700);
+			badgeX -= 11;
+			SlateIcon.STAR_FILLED.draw(graphics, badgeX, box.y + 4, SlateTheme.WARNING);
 		}
 		if (inInv) {
-			badgeX -= 10;
-			GuiStyle.drawCheckmarkIcon(graphics, badgeX, box.y + 6, 0xFF55FF55);
+			badgeX -= 11;
+			SlateIcon.CHECK.draw(graphics, badgeX, box.y + 4, SlateTheme.SUCCESS);
 		}
 	}
 
 	public void renderTooltips(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
 		if (!this.layout.panelVisible()) {
+			return;
+		}
+
+		if (this.themeDropdownOpen && isPointInsideDropdownOverlay(mouseX, mouseY)) {
+			UiTheme hoveredTheme = themeAtInDropdown(mouseX, mouseY);
+			if (hoveredTheme != null) {
+				graphics.setTooltipForNextFrame(font, Component.translatable(hoveredTheme.translationKey()), mouseX, mouseY);
+			}
 			return;
 		}
 
@@ -572,7 +729,20 @@ public final class TrimBrowserPanel {
 		int resetX = x + w - 20;
 		int invX = resetX - 15;
 		int favX = invX - 15;
+		int themeX = favX - 15;
 
+		if (isHover(mouseX, mouseY, themeX, btnY, 14, 14)) {
+			graphics.setTooltipForNextFrame(
+				font,
+				Component.translatable(
+					"trim_preview_included.theme.tooltip",
+					Component.translatable(SlateTheme.currentTheme().translationKey())
+				),
+				mouseX,
+				mouseY
+			);
+			return;
+		}
 		if (isHover(mouseX, mouseY, favX, btnY, 14, 14)) {
 			graphics.setTooltipForNextFrame(font, Component.translatable("trim_preview_included.panel.filter.favorites"), mouseX, mouseY);
 			return;
@@ -700,8 +870,7 @@ public final class TrimBrowserPanel {
 
 	private void renderMaterialGrid(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
 		ListBounds bounds = materialGridBounds();
-		graphics.fill(bounds.x, bounds.y, bounds.x + bounds.w, bounds.y + bounds.h, 0xFF2B2B2B);
-		graphics.outline(bounds.x, bounds.y, bounds.w, bounds.h, 0xFF555555);
+		SlateTheme.drawCard(graphics, bounds.x, bounds.y, bounds.w, bounds.h, SlateTheme.INPUT_BG, SlateTheme.BORDER_SUBTLE);
 
 		List<TrimMaterialEntry> materials = this.controller.catalog().materials();
 		int cols = materialCols(bounds.w);
@@ -722,14 +891,15 @@ public final class TrimBrowserPanel {
 				int cellY = bounds.y + 3 + r * MATERIAL_CELL_SIZE;
 
 				boolean selected = Objects.equals(selectedMat, entry.id());
-				boolean hovered = !this.dropdownOpen && isHover(mouseX, mouseY, cellX, cellY, 16, 16);
+				boolean hovered = !anyDropdownOpen() && isHover(mouseX, mouseY, cellX, cellY, 16, 16);
 				boolean inInv = availableMats.contains(entry.id());
 
 				if (selected) {
-					graphics.fill(cellX, cellY, cellX + 16, cellY + 16, 0x66FFD700);
-					graphics.outline(cellX, cellY, 16, 16, 0xFFFFD700);
+					graphics.fill(cellX, cellY, cellX + 16, cellY + 16, (SlateTheme.ACCENT_CYAN & 0x00FFFFFF) | 0x44000000);
+					graphics.outline(cellX, cellY, 16, 16, SlateTheme.ACCENT_CYAN);
 				} else if (hovered) {
-					graphics.fill(cellX, cellY, cellX + 16, cellY + 16, 0x33FFFFFF);
+					graphics.fill(cellX, cellY, cellX + 16, cellY + 16, SlateTheme.SURFACE_HOVER);
+					graphics.outline(cellX, cellY, 16, 16, SlateTheme.BORDER_HOVER);
 				}
 
 				Item matItem = this.controller.catalog().materialItem(entry.id());
@@ -737,12 +907,12 @@ public final class TrimBrowserPanel {
 					graphics.item(new ItemStack(matItem), cellX, cellY);
 				} else {
 					graphics.fill(cellX + 3, cellY + 3, cellX + 13, cellY + 13, entry.colorRgb());
-					graphics.outline(cellX + 3, cellY + 3, 10, 10, 0xFF000000);
+					graphics.outline(cellX + 3, cellY + 3, 10, 10, SlateTheme.BORDER_HOVER);
 				}
 
 				if (inInv) {
-					graphics.fill(cellX + 11, cellY + 11, cellX + 15, cellY + 15, 0xFF003300);
-					graphics.fill(cellX + 12, cellY + 12, cellX + 14, cellY + 14, 0xFF55FF55);
+					graphics.fill(cellX + 11, cellY + 11, cellX + 15, cellY + 15, SlateTheme.PANEL_BG | 0xFF000000);
+					graphics.fill(cellX + 12, cellY + 12, cellX + 14, cellY + 14, SlateTheme.SUCCESS);
 				}
 			}
 		}
@@ -750,22 +920,12 @@ public final class TrimBrowserPanel {
 	}
 
 	private void renderFooter(GuiGraphicsExtractor graphics, Font font, int mouseX, int mouseY) {
-		SavedBarBounds savedBar = savedBarBounds();
-		if (isHover(mouseX, mouseY, savedBar.saveX, savedBar.y, savedBar.saveW, savedBar.h)) {
-			graphics.setTooltipForNextFrame(font, Component.translatable("trim_preview_included.saved.save"), mouseX, mouseY);
-			return;
-		}
-		if (isHover(mouseX, mouseY, savedBar.selX, savedBar.y, savedBar.selW, savedBar.h)) {
-			graphics.setTooltipForNextFrame(font, Component.translatable("trim_preview_included.saved.tooltip"), mouseX, mouseY);
-			return;
-		}
-
 		FooterBounds footer = footerBounds();
 		InventorySlotPlanner.TransferPlan plan = this.controller.computeTransferPlan();
 		boolean canTransfer = plan.hasSteps();
 
-		boolean putHover = !this.dropdownOpen && canTransfer && isHover(mouseX, mouseY, footer.putX, footer.y, footer.putW, footer.h);
-		GuiStyle.drawVanillaButton(
+		boolean putHover = !anyDropdownOpen() && canTransfer && isHover(mouseX, mouseY, footer.putX, footer.y, footer.putW, footer.h);
+		GuiStyle.drawThemedButton(
 			graphics,
 			footer.putX,
 			footer.y,
@@ -774,17 +934,30 @@ public final class TrimBrowserPanel {
 			canTransfer,
 			canTransfer,
 			putHover,
-			GuiStyle.TINT_ACTIVE_GREEN
+			canTransfer
 		);
 
+		int putIconTint = !canTransfer
+			? SlateTheme.TEXT_DISABLED
+			: (putHover ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY);
+		boolean showPutIcon = footer.putW >= 54;
+		int putTextAreaX = footer.putX + (showPutIcon ? 15 : 4);
+		int putMaxTextW = Math.max(8, footer.putW - (showPutIcon ? 18 : 8));
+		if (showPutIcon) {
+			SlateIcon.PUT_IN_SLOTS.draw(graphics, footer.putX + 3, footer.y + (footer.h - SlateIcon.ICON_SIZE) / 2, putIconTint);
+		}
 		Component putLabel = Component.translatable("trim_preview_included.panel.put_in_slots");
-		String putText = trimToWidth(font, putLabel.getString(), footer.putW - 6);
-		int putTextColor = !canTransfer ? 0xFFA0A0A0 : (putHover ? 0xFFFFFFA0 : 0xFFFFFFFF);
-		graphics.centeredText(font, putText, footer.putX + footer.putW / 2, footer.y + (footer.h - 8) / 2, putTextColor);
+		String putText = SlateTheme.ellipsize(font, putLabel, putMaxTextW);
+		int putTextColor = !canTransfer ? SlateTheme.TEXT_DISABLED : SlateTheme.TEXT_PRIMARY;
+		if (showPutIcon) {
+			SlateTheme.drawText(graphics, font, putText, putTextAreaX, footer.y + (footer.h - 8) / 2, putTextColor);
+		} else {
+			SlateTheme.drawCenteredText(graphics, font, putText, footer.putX + footer.putW / 2, footer.y + (footer.h - 8) / 2, putTextColor);
+		}
 
 		boolean hasPin = this.pinnedPatternId != null && this.pinnedMaterialId != null;
-		boolean cmpHover = !this.dropdownOpen && isHover(mouseX, mouseY, footer.cmpX, footer.y, footer.cmpW, footer.h);
-		GuiStyle.drawVanillaButton(
+		boolean cmpHover = !anyDropdownOpen() && isHover(mouseX, mouseY, footer.cmpX, footer.y, footer.cmpW, footer.h);
+		GuiStyle.drawThemedButton(
 			graphics,
 			footer.cmpX,
 			footer.y,
@@ -793,16 +966,27 @@ public final class TrimBrowserPanel {
 			true,
 			hasPin,
 			cmpHover,
-			GuiStyle.TINT_ACTIVE_BLUE
+			false
 		);
 
+		boolean showCmpIcon = footer.cmpW >= 46;
+		int cmpIconTint = (hasPin || cmpHover) ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY;
+		if (showCmpIcon) {
+			SlateIcon.COMPARE.draw(graphics, footer.cmpX + 3, footer.y + (footer.h - SlateIcon.ICON_SIZE) / 2, cmpIconTint);
+		}
 		Component cmpLabel = Component.translatable(hasPin ? "trim_preview_included.panel.compare.swap" : "trim_preview_included.panel.compare.pin");
-		String cmpText = trimToWidth(font, cmpLabel.getString(), footer.cmpW - 6);
-		graphics.centeredText(font, cmpText, footer.cmpX + footer.cmpW / 2, footer.y + (footer.h - 8) / 2, cmpHover ? 0xFFFFFFA0 : 0xFFFFFFFF);
+		int cmpMaxTextW = Math.max(8, footer.cmpW - (showCmpIcon ? 18 : 8));
+		String cmpText = SlateTheme.ellipsize(font, cmpLabel, cmpMaxTextW);
+		int cmpTextColor = hasPin ? SlateTheme.ACCENT_CYAN : SlateTheme.TEXT_PRIMARY;
+		if (showCmpIcon) {
+			SlateTheme.drawText(graphics, font, cmpText, footer.cmpX + 15, footer.y + (footer.h - 8) / 2, cmpTextColor);
+		} else {
+			SlateTheme.drawCenteredText(graphics, font, cmpText, footer.cmpX + footer.cmpW / 2, footer.y + (footer.h - 8) / 2, cmpTextColor);
+		}
 	}
 
 	/**
-	 * Handles clicks while the floating dropdown overlay is open before other screen handlers run.
+	 * Handles clicks while any floating dropdown overlay is open before other screen handlers run.
 	 */
 	public boolean handleOverlayClick(MouseButtonEvent event) {
 		if (!anyDropdownOpen() || !this.layout.panelVisible()) {
@@ -811,6 +995,31 @@ public final class TrimBrowserPanel {
 		double mx = event.x();
 		double my = event.y();
 		int button = event.button();
+
+		if (this.themeDropdownOpen) {
+			if (isPointInsideDropdownOverlay(mx, my)) {
+				UiTheme theme = themeAtInDropdown(mx, my);
+				if (theme != null && button == InputConstants.MOUSE_BUTTON_LEFT) {
+					TrimPreviewClientMod.applyAndSaveTheme(theme);
+					this.themeDropdownOpen = false;
+					playClick();
+				}
+				return true;
+			}
+			int x = this.layout.panelX();
+			int y = this.layout.panelY();
+			int w = this.layout.panelWidth();
+			int themeX = x + w - 20 - 15 - 15 - 15;
+			if (isHover(mx, my, themeX, y + 4, 14, 14)) {
+				if (button == InputConstants.MOUSE_BUTTON_LEFT) {
+					this.themeDropdownOpen = false;
+					playClick();
+				}
+				return true;
+			}
+			this.themeDropdownOpen = false;
+			return true;
+		}
 
 		if (this.savedDropdownOpen) {
 			if (isPointInsideDropdownOverlay(mx, my)) {
@@ -884,6 +1093,9 @@ public final class TrimBrowserPanel {
 		if (!anyDropdownOpen() || !this.layout.panelVisible()) {
 			return false;
 		}
+		if (this.themeDropdownOpen) {
+			return isPointInsideDropdownOverlay(mouseX, mouseY);
+		}
 		if (this.savedDropdownOpen && isPointInsideDropdownOverlay(mouseX, mouseY)) {
 			int maxScroll = Math.max(0, this.controller.favoriteArmorPresets().size() - visibleSavedDropdownRows());
 			int delta = scrollY > 0 ? -1 : 1;
@@ -907,7 +1119,30 @@ public final class TrimBrowserPanel {
 			return false;
 		}
 
-		if (this.searchBox != null && this.searchBox.mouseClicked(event, doubleClick)) {
+		double mx = event.x();
+		double my = event.y();
+		int button = event.button();
+		int x = this.layout.panelX();
+		int y = this.layout.panelY();
+		int w = this.layout.panelWidth();
+
+		// Clear button inside search box takes priority over EditBox click
+		if (button == InputConstants.MOUSE_BUTTON_LEFT
+			&& !this.searchQuery.isEmpty()
+			&& isHover(mx, my, x + w - 19, y + 20, 13, 13)) {
+			if (this.searchBox != null) {
+				this.searchBox.setValue("");
+				this.searchBox.setFocused(true);
+			}
+			this.searchQuery = "";
+			this.patternScrollOffset = 0;
+			updateSearchBoxWidth();
+			refreshFilter();
+			playClick();
+			return true;
+		}
+
+		if (this.searchBox != null && (this.searchBox.mouseClicked(event, doubleClick) || isHover(mx, my, x + 6, y + 20, w - 12, 14))) {
 			this.searchBox.setFocused(true);
 			return true;
 		}
@@ -915,21 +1150,34 @@ public final class TrimBrowserPanel {
 			this.searchBox.setFocused(false);
 		}
 
-		double mx = event.x();
-		double my = event.y();
-		int button = event.button();
-		int x = this.layout.panelX();
-		int y = this.layout.panelY();
-		int w = this.layout.panelWidth();
 		int btnY = y + 4;
 		int resetX = x + w - 20;
 		int invX = resetX - 15;
 		int favX = invX - 15;
+		int themeX = favX - 15;
+
+		// Theme switcher button
+		if (isHover(mx, my, themeX, btnY, 14, 14)) {
+			if (button == InputConstants.MOUSE_BUTTON_LEFT) {
+				this.dropdownOpen = false;
+				this.savedDropdownOpen = false;
+				this.themeDropdownOpen = !this.themeDropdownOpen;
+				playClick();
+				return true;
+			}
+			if (button == InputConstants.MOUSE_BUTTON_RIGHT) {
+				this.themeDropdownOpen = false;
+				TrimPreviewClientMod.applyAndSaveTheme(SlateTheme.currentTheme().next());
+				playClick();
+				return true;
+			}
+		}
 
 		// Dropdown selector toggle
 		ListBounds box = dropdownSelectorBounds();
 		if (button == InputConstants.MOUSE_BUTTON_LEFT && isHover(mx, my, box.x, box.y, box.w, box.h)) {
 			this.savedDropdownOpen = false;
+			this.themeDropdownOpen = false;
 			this.dropdownOpen = !this.dropdownOpen;
 			if (this.dropdownOpen) {
 				scrollSelectedPatternIntoView();
@@ -942,6 +1190,7 @@ public final class TrimBrowserPanel {
 		SavedBarBounds savedBar = savedBarBounds();
 		if (button == InputConstants.MOUSE_BUTTON_LEFT && isHover(mx, my, savedBar.selX, savedBar.y, savedBar.selW, savedBar.h)) {
 			this.dropdownOpen = false;
+			this.themeDropdownOpen = false;
 			this.savedDropdownOpen = !this.savedDropdownOpen;
 			this.savedScrollOffset = 0;
 			playClick();
@@ -1013,17 +1262,6 @@ public final class TrimBrowserPanel {
 					this.controller.clearPreviewSelection();
 					playClick();
 				}
-				return true;
-			}
-			if (!this.searchQuery.isEmpty() && isHover(mx, my, x + w - 19, y + 20, 13, 13)) {
-				if (this.searchBox != null) {
-					this.searchBox.setValue("");
-				}
-				this.searchQuery = "";
-				this.patternScrollOffset = 0;
-				updateSearchBoxWidth();
-				refreshFilter();
-				playClick();
 				return true;
 			}
 
@@ -1124,8 +1362,7 @@ public final class TrimBrowserPanel {
 			return false;
 		}
 		if (anyDropdownOpen() && event.isEscape()) {
-			this.dropdownOpen = false;
-			this.savedDropdownOpen = false;
+			closeAllDropdowns();
 			return true;
 		}
 		if (this.searchBox == null) {
@@ -1213,11 +1450,21 @@ public final class TrimBrowserPanel {
 		return this.filteredPatterns.get(idx);
 	}
 
+	private @Nullable UiTheme themeAtInDropdown(double mx, double my) {
+		ListBounds bounds = themeDropdownPopupBounds();
+		if (!isHover(mx, my, bounds.x + 2, bounds.y + 2, bounds.w - 4, bounds.h - 4)) {
+			return null;
+		}
+		int row = ((int) my - (bounds.y + 2)) / ROW_HEIGHT;
+		UiTheme[] themes = UiTheme.values();
+		return row >= 0 && row < themes.length ? themes[row] : null;
+	}
+
 	private boolean isOverDropdownStar(double mx) {
 		ListBounds bounds = dropdownPopupBounds();
 		boolean hasBar = this.filteredPatterns.size() > visibleDropdownRows();
 		int rowRight = bounds.x + bounds.w - 2 - (hasBar ? 7 : 0);
-		return mx >= rowRight - 13 && mx <= rowRight;
+		return mx >= rowRight - 14 && mx <= rowRight;
 	}
 
 	private @Nullable TrimMaterialEntry materialAt(double mx, double my) {
@@ -1255,7 +1502,7 @@ public final class TrimBrowserPanel {
 		ListBounds bounds = savedDropdownPopupBounds();
 		boolean hasBar = this.controller.favoriteArmorPresets().size() > visibleSavedDropdownRows();
 		int rowRight = bounds.x + bounds.w - 2 - (hasBar ? 7 : 0);
-		return mx >= rowRight - 13 && mx <= rowRight;
+		return mx >= rowRight - 14 && mx <= rowRight;
 	}
 
 	private int visibleSavedDropdownRows() {
@@ -1299,6 +1546,17 @@ public final class TrimBrowserPanel {
 		int y = this.layout.panelY() + 54;
 		int w = this.layout.panelWidth() - 12;
 		return new ListBounds(x, y, w, 18);
+	}
+
+	private ListBounds themeDropdownPopupBounds() {
+		int x = this.layout.panelX();
+		int y = this.layout.panelY();
+		int w = this.layout.panelWidth();
+		int popupW = Math.min(Math.max(92, w - 12), 130);
+		int popupX = x + w - 6 - popupW;
+		int popupY = y + 20;
+		int popupH = UiTheme.values().length * ROW_HEIGHT + 4;
+		return new ListBounds(popupX, popupY, popupW, popupH);
 	}
 
 	private ListBounds dropdownPopupBounds() {
@@ -1352,22 +1610,13 @@ public final class TrimBrowserPanel {
 		int x = this.layout.panelX() + 6;
 		int y = this.layout.panelY() + this.layout.panelHeight() - 24;
 		int totalW = this.layout.panelWidth() - 12;
-		int cmpW = Math.max(36, (totalW - 3) * 34 / 100);
+		int cmpW = Math.max(44, (totalW - 3) * 41 / 100);
 		int putW = totalW - cmpW - 3;
 		return new FooterBounds(x, y, putW, x + putW + 3, cmpW, 17);
 	}
 
 	private static boolean isHover(double mx, double my, int x, int y, int w, int h) {
 		return mx >= x && mx < x + w && my >= y && my < y + h;
-	}
-
-	private static String trimToWidth(Font font, String text, int maxWidth) {
-		if (font.width(text) <= maxWidth) {
-			return text;
-		}
-		String ellipsis = "...";
-		int target = Math.max(0, maxWidth - font.width(ellipsis));
-		return font.plainSubstrByWidth(text, target) + ellipsis;
 	}
 
 	private static void playClick() {

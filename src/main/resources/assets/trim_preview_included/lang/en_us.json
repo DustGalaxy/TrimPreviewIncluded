@@ -50,5 +50,13 @@
   "trim_preview_included.saved.empty": "No saved armor yet",
   "trim_preview_included.saved.save": "Save current armor piece or set to favorites",
   "trim_preview_included.saved.delete": "Remove from saved armor",
-  "trim_preview_included.saved.tooltip": "Click to apply saved armor preset"
+  "trim_preview_included.saved.tooltip": "Click to apply saved armor preset",
+  "trim_preview_included.theme.tooltip": "Switch UI theme (LMB: menu, RMB: cycle): %s",
+  "trim_preview_included.theme.dark_slate": "Dark Slate",
+  "trim_preview_included.theme.obsidian": "Obsidian",
+  "trim_preview_included.theme.light_paper": "Light Paper",
+  "trim_preview_included.theme.vanilla_mc": "Vanilla MC",
+  "trim_preview_included.theme.classic_mc": "Classic MC",
+  "trim_preview_included.theme.forest_emerald": "Forest Emerald",
+  "trim_preview_included.theme.amethyst_dusk": "Amethyst Dusk"
 }

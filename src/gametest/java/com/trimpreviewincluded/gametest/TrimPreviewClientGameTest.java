@@ -1,6 +1,8 @@
 package com.trimpreviewincluded.gametest;
 
 import com.mojang.blaze3d.platform.InputConstants;
+import com.trimpreviewincluded.TrimPreviewClientMod;
+import com.trimpreviewincluded.config.UiTheme;
 import com.trimpreviewincluded.core.PanelLayoutCalculator;
 import com.trimpreviewincluded.core.PanelLayoutCalculator.Layout;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
@@ -22,7 +24,7 @@ import net.minecraft.world.level.block.Blocks;
 /**
  * Automated in-game Fabric Client GameTest that verifies the SmithingScreen UI,
  * worn armor preview, 3D orbit/zoom, pattern dropdown, saved armor favorites,
- * and inventory slot transfer while capturing screenshots.
+ * inventory slot transfer, and unified 7-theme switching while capturing screenshots.
  */
 @SuppressWarnings("UnstableApiUsage")
 public final class TrimPreviewClientGameTest implements FabricClientGameTest {
@@ -30,6 +32,8 @@ public final class TrimPreviewClientGameTest implements FabricClientGameTest {
 	public void runTest(ClientGameTestContext context) {
 		try (TestSingleplayerContext singleplayer = context.worldBuilder().create()) {
 			singleplayer.getConnection().waitForChunksRender();
+
+			context.runOnClient(mc -> TrimPreviewClientMod.applyAndSaveTheme(UiTheme.DARK_SLATE));
 
 			BlockPos tablePos = singleplayer.getServer().computeOnServer(server -> {
 				ServerPlayer player = server.getPlayerList().getPlayers().getFirst();
@@ -101,7 +105,6 @@ public final class TrimPreviewClientGameTest implements FabricClientGameTest {
 			context.waitTicks(2);
 			clickGui(input, guiScale, layout.panelX() + 45, saveBtnY);
 			context.waitTicks(2);
-			// Move cursor to neutral space so no stray tooltip covers the dropdown
 			input.setCursorPos(20.0 * guiScale, 20.0 * guiScale);
 			context.waitTicks(2);
 			context.takeScreenshot("04-smithing-saved-favorites");
@@ -126,7 +129,34 @@ public final class TrimPreviewClientGameTest implements FabricClientGameTest {
 			}
 			context.takeScreenshot("05-smithing-put-in-slots");
 
-			// Close SmithingScreen cleanly
+			// 6. Open Theme dropdown and capture swatches
+			int themeBtnX = layout.panelX() + layout.panelWidth() - 20 - 15 - 15 - 15 + 7;
+			int themeBtnY = layout.panelY() + 4 + 7;
+			int popupW = Math.min(Math.max(92, layout.panelWidth() - 12), 130);
+			int popupX = layout.panelX() + layout.panelWidth() - 6 - popupW;
+			int popupY = layout.panelY() + 20;
+
+			clickGui(input, guiScale, themeBtnX, themeBtnY);
+			input.setCursorPos(20.0 * guiScale, 20.0 * guiScale);
+			context.waitTicks(2);
+			context.takeScreenshot("06-smithing-theme-dropdown");
+
+			// 7. Select CLASSIC_MC (row 4)
+			clickGui(input, guiScale, popupX + popupW / 2.0, popupY + 2 + 4 * 16 + 8);
+			input.setCursorPos(20.0 * guiScale, 20.0 * guiScale);
+			context.waitTicks(2);
+			context.takeScreenshot("07-smithing-classic-mc");
+
+			// 8. Open Theme dropdown and select LIGHT_PAPER (row 2)
+			clickGui(input, guiScale, themeBtnX, themeBtnY);
+			context.waitTicks(2);
+			clickGui(input, guiScale, popupX + popupW / 2.0, popupY + 2 + 2 * 16 + 8);
+			input.setCursorPos(20.0 * guiScale, 20.0 * guiScale);
+			context.waitTicks(2);
+			context.takeScreenshot("08-smithing-light-paper");
+
+			// Restore default DARK_SLATE and close SmithingScreen cleanly
+			context.runOnClient(mc -> TrimPreviewClientMod.applyAndSaveTheme(UiTheme.DARK_SLATE));
 			input.pressKey(InputConstants.KEY_ESCAPE);
 			context.waitTicks(2);
 		}
