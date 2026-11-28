@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/banner.png" alt="Trim Preview Included" width="760">
+</p>
+
 # Trim Preview Included
 
 Client-side Minecraft Fabric mod (`26.3`) that adds an interactive 3D armor trim preview and full trim browser directly inside the vanilla Smithing Table screen.
@@ -23,10 +27,12 @@ Client-side Minecraft Fabric mod (`26.3`) that adds an interactive 3D armor trim
 .\gradlew.bat test build
 ```
 
+Built JARs are written to `build/libs/trim_preview_included-1.0.0.jar`.
+
 ## Credits
 
 - Promotional icon and 3D render textures use the **[Trailers Vision](https://modrinth.com/resourcepack/trailers-vision)** resource pack by **DiamondIsntHere** & **Roxtro**, licensed under [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ## License
 
-MIT
+[MIT](LICENSE)
