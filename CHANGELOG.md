@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 — 2026-11-28
+
+- **Unified 7-Theme INCLUDED UI**: Migrated the docked Smithing Table toolbar and Trim Browser panel from legacy vanilla widgets to the unified `SlateTheme` + `UiTheme` system (`Dark Slate` default, `Obsidian`, `Light Paper`, `Vanilla MC`, `Classic MC`, `Forest Emerald`, `Amethyst Dusk`) persisted in `config/trim_preview_included.json`.
+- **Header Theme Switcher & Swatches**: Added a theme picker button in the panel header (`LMB` opens theme menu with live color swatches; `RMB` quick-cycles themes) and a themed search bar with focus/hover borders.
+- **Custom `10×10` Pixel-Art Icon Atlas (`ui_icons.png`)**: Replaced procedural fill-rect icons with crisp 1:1 tinted pixel-art icons across toolbar buttons, filters, favorites, saved armor trash/plus actions, and footer buttons (`Put in Slots`, `Pin as A` / `Swap A/B`).
+- **Footer Hover Fix & GameTest Coverage**: Fixed a duplicate `savedBar` check in `renderFooter` that hid footer buttons when hovering the Saved Armor bar, and extended `TrimPreviewClientGameTest` + `UiThemeTest` for theme switching.
+
 ## 1.0.0 — 2026-11-28
 
 Initial public release of **Trim Preview Included** (`trim_preview_included`) for Minecraft `26.3` (Fabric).
